@@ -22,6 +22,20 @@ const isDigest = (value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(v
 
 // --- no system message: 'shared' must not degenerate to a model-only key ---
 const noSystem = [{ role: 'user', content: 'hello' }]
+const titlePrompt = 'Return only the title on one line.'
+const withPrompt = (messages) =>
+  adapter.buildBody({ model: MODEL.id, messages, system: titlePrompt, purpose: 'session-title' }, MODEL, config('shared'), messages)
+const title = withPrompt(noSystem)
+check('title instructions precede the user message', title.messages.length === 2 &&
+  title.messages[0].role === 'system' && title.messages[0].content === titlePrompt && title.messages[1].content === 'hello')
+check('shared key includes separate instructions',
+  title.prompt_cache_key === build('shared', [{ role: 'system', content: titlePrompt }, ...noSystem]).prompt_cache_key)
+const history = [{ role: 'system', content: 'Use English.' }, ...noSystem]
+const combined = withPrompt(history)
+check('preserves existing instructions in order', combined.messages.length === 2 &&
+  combined.messages[0].content === titlePrompt + '\n\nUse English.')
+check('leaves input history unchanged', noSystem.length === 1 && history[0].content === 'Use English.')
+
 const sharedNoSystem = build('shared', noSystem)
 const autoNoSystem = build('auto', noSystem)
 check('shared without a system message is a 64-char digest', isDigest(sharedNoSystem.prompt_cache_key))
